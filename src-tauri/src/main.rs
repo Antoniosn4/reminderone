@@ -3,6 +3,8 @@
 
 mod sidecar;
 mod tray;
+#[cfg(windows)]
+mod webview_permissions;
 
 use tauri::Manager;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
@@ -45,6 +47,12 @@ fn main() {
                 eprintln!("[aviso] Nao foi possivel registrar o atalho global: {}", e);
             }
 
+            // 4. Microfone do ditado por voz liberado para o próprio app no WebView2.
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                webview_permissions::allow_microphone(&window, app_origins(app));
+            }
+
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -56,4 +64,29 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("erro ao rodar Reminder1");
+}
+
+/// Origens de onde a janela carrega o app: `http(s)://tauri.localhost` no
+/// executável e, em desenvolvimento, o servidor do Vite (`devUrl`).
+#[cfg(windows)]
+fn app_origins(app: &tauri::App) -> Vec<String> {
+    let config = app.config();
+    let https = config
+        .app
+        .windows
+        .iter()
+        .any(|window| window.use_https_scheme);
+    let scheme = if https { "https" } else { "http" };
+    let mut origins = vec![format!("{scheme}://tauri.localhost")];
+    if cfg!(debug_assertions) {
+        if let Some(origin) = config
+            .build
+            .dev_url
+            .as_ref()
+            .and_then(|url| webview_permissions::origin_of(url.as_str()))
+        {
+            origins.push(origin);
+        }
+    }
+    origins
 }

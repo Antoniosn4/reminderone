@@ -41,6 +41,30 @@ export function detectVoiceStrategy(win = typeof window !== "undefined" ? window
 /** Estratégia do runtime atual; o SmartInput usa a mesma para os rótulos. */
 export const VOICE_STRATEGY = detectVoiceStrategy();
 
+/**
+ * Mensagem para a falha ao abrir o microfone (`getUserMedia`), pelo tipo do
+ * erro. Antes toda falha virava "permissão negada", inclusive a falta de
+ * microfone ou o microfone ocupado por outro programa.
+ *
+ * A recusa de permissão do próprio WebView2 o app já evita (src-tauri,
+ * webview_permissions.rs); o que sobra é a chave geral do Windows.
+ */
+export function microphoneErrorMessage(error) {
+    switch (error?.name) {
+        case "NotAllowedError":
+        case "SecurityError":
+            return "Sem acesso ao microfone. No Windows, ative Configurações › Privacidade e segurança › Microfone › \"Permitir que aplicativos da área de trabalho acessem o microfone\".";
+        case "NotFoundError":
+        case "OverconstrainedError":
+            return "Nenhum microfone encontrado. Conecte um microfone e tente de novo.";
+        case "NotReadableError":
+        case "AbortError":
+            return "O microfone está ocupado ou indisponível. Feche outros programas que o usam e tente de novo.";
+        default:
+            return "Não foi possível usar o microfone agora. Tente de novo.";
+    }
+}
+
 const SpeechRecognitionAPI =
     VOICE_STRATEGY === "speech" ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
 
@@ -131,7 +155,7 @@ export function useVoiceRecording(setInputValue, onTranscribed) {
             if (event.error === "network") {
                 toast.error("Reconhecimento de voz requer conexão com a internet.");
             } else if (event.error === "not-allowed") {
-                toast.error("Permissão de microfone negada. Verifique as configurações.");
+                toast.error(microphoneErrorMessage({ name: "NotAllowedError" }));
             } else {
                 logger.warn("[SpeechRecognition] Erro:", event.error);
             }
@@ -237,8 +261,9 @@ export function useVoiceRecording(setInputValue, onTranscribed) {
             mediaRecorderRef.current = recorder;
             setMediaStream(stream);
             setIsRecording(true);
-        } catch {
-            toast.error("Permissão de microfone negada. Verifique as configurações.");
+        } catch (error) {
+            logger.warn("[Whisper] Microfone indisponível:", error?.name, error?.message);
+            toast.error(microphoneErrorMessage(error));
         }
     }, []);
 

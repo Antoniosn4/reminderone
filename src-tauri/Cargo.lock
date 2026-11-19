@@ -3040,6 +3040,8 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-shell",
  "tauri-plugin-updater",
+ "webview2-com",
+ "windows-core 0.61.2",
 ]
 
 [[package]]

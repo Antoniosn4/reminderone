@@ -29,3 +29,9 @@ strip = true
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"
+
+# Microfone do ditado por voz no WebView2 (src/webview_permissions.rs). Mesmas
+# versões que o wry do Tauri usa, para os tipos COM serem os mesmos.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.38.2"
+windows-core = "0.61.2"
