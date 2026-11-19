@@ -5,9 +5,9 @@
 //  aceita o código de outro app deste PC (outro cofre) já pareado.
 // =============================================================
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import QRCode from "qrcode";
-import { Smartphone, RefreshCw, Copy, Check, Power, AlertTriangle, Link2 } from "lucide-react";
+import { Smartphone, RefreshCw, Copy, Check, Power, AlertTriangle, Link2, Wifi, QrCode } from "lucide-react";
 import { useData, useSyncStatus } from "../../data/DataContext";
 import { SyncHttpError } from "../../data/syncClient";
 import { ConfirmModal } from "../modals/ConfirmModal";
@@ -16,6 +16,8 @@ function describe(status) {
     switch (status.state) {
         case "inactive":
             return "Desativada: os dados ficam só neste computador.";
+        case "connecting":
+            return status.message ?? "Conectando ao servidor local…";
         case "syncing":
             return "Sincronizando…";
         case "idle":
@@ -114,6 +116,66 @@ function PairingCode({ sync }) {
                     O código contém a chave que cifra seus dados: mostre só para os seus aparelhos.
                 </p>
             </div>
+        </div>
+    );
+}
+
+const NO_JOINS = { pending: [], autoApprove: true, lastJoined: null };
+
+/** Celulares conectando sozinhos: aprovação automática, pedidos pendentes e o último que entrou. */
+function DevicesPanel({ sync }) {
+    const joins = useSyncExternalStore(sync.subscribe, sync.getJoinState ?? (() => NO_JOINS));
+    const [busyId, setBusyId] = useState(null);
+    const act = async (id, work) => {
+        setBusyId(id);
+        try { await work(); } finally { setBusyId(null); }
+    };
+    return (
+        <div className="space-y-3 border border-gray-700 rounded-xl p-4 bg-gray-900/40">
+            <p className="text-sm text-gray-300 flex items-start gap-2">
+                <Wifi className="w-4 h-4 mt-0.5 text-emerald-400 flex-shrink-0" />
+                Automática: é só abrir o Reminder no celular na mesma rede (Wi-Fi ou VPN) que este computador. Ele
+                acha este PC e conecta sozinho, sem código.
+            </p>
+            <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer select-none">
+                <input
+                    type="checkbox"
+                    checked={joins.autoApprove}
+                    onChange={(event) => sync.setAutoApprove?.(event.target.checked)}
+                    className="accent-violet-500 w-4 h-4"
+                />
+                Aprovar novos aparelhos automaticamente
+            </label>
+            {!joins.autoApprove && joins.pending.length === 0 && (
+                <p className="text-xs text-gray-500">Quando um celular pedir para entrar, ele aparece aqui para você permitir.</p>
+            )}
+            {joins.pending.map((request) => (
+                <div key={request.id} className="flex items-center justify-between gap-3 bg-gray-800 rounded-lg px-3 py-2">
+                    <span className="text-sm text-gray-200 truncate">📱 {request.deviceName} quer sincronizar</span>
+                    <span className="flex gap-2 flex-shrink-0">
+                        <button
+                            disabled={busyId === request.id}
+                            onClick={() => void act(request.id, () => sync.approveJoin(request.id))}
+                            className="text-sm bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-3 py-1 rounded-lg"
+                        >
+                            Permitir
+                        </button>
+                        <button
+                            disabled={busyId === request.id}
+                            onClick={() => void act(request.id, () => sync.denyJoin(request.id))}
+                            className="text-sm text-rose-400 border border-rose-500/40 hover:bg-rose-500/10 px-3 py-1 rounded-lg"
+                        >
+                            Recusar
+                        </button>
+                    </span>
+                </div>
+            ))}
+            {joins.lastJoined && (
+                <p className="text-xs text-gray-500">
+                    Último aparelho conectado: {joins.lastJoined.name}, às{" "}
+                    {new Date(joins.lastJoined.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}.
+                </p>
+            )}
         </div>
     );
 }
@@ -221,7 +283,15 @@ export function SyncSection() {
 
             {active && (
                 <div className="space-y-6">
-                    <PairingCode sync={sync} />
+                    <DevicesPanel sync={sync} />
+                    <details className="group">
+                        <summary className="cursor-pointer text-sm text-gray-400 hover:text-gray-200 flex items-center gap-2 select-none">
+                            <QrCode className="w-4 h-4" /> Parear manualmente (QR code), se o celular não achar este PC
+                        </summary>
+                        <div className="mt-4">
+                            <PairingCode sync={sync} />
+                        </div>
+                    </details>
                     <div className="flex flex-wrap gap-2">
                         <button
                             onClick={() => void sync.syncNow()}

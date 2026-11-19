@@ -25,6 +25,7 @@
     "@hello-pangea/dnd": "^18.0.1",
     "@mantine/core": "^8.3.18",
     "@mantine/hooks": "^8.3.18",
+    "@noble/curves": "1.9.7",
     "@tauri-apps/plugin-updater": "^2.10.1",
     "idb": "^8.0.3",
     "lucide-react": "^0.300.0",

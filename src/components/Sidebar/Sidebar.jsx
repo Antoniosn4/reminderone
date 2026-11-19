@@ -59,10 +59,12 @@ export function Sidebar({
     const syncLabel = sync.state === "inactive"
         ? profile?.email?.trim() || "Conta local"
         : sync.state === "error"
-            ? "Sincronização com erro"
-            : sync.state === "syncing"
-                ? "Sincronizando…"
-                : "Sincronização ativa";
+            ? (sync.kind === "offline" ? "Servidor local fora do ar" : "Sincronização com erro")
+            : sync.state === "connecting"
+                ? "Conectando…"
+                : sync.state === "syncing"
+                    ? "Sincronizando…"
+                    : "Sincronização ativa";
 
     const toggleFolder = (key) =>
         setExpandedFolders((prev) => ({ ...prev, [key]: !prev[key] }));

@@ -5,7 +5,8 @@
 //  Os hooks de domínio leem por `useCollection`.
 // =============================================================
 
-import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import toast from "react-hot-toast";
 import { useVault } from "../components/vault/VaultContext";
 import { factoryReset } from "../services/factoryReset";
 import { logger } from "../utils/logger";
@@ -56,7 +57,7 @@ export function DataProvider({ children, createPersistence = createIdbPersistenc
     if (!state.store) {
         return <div className="h-screen bg-gray-900" aria-busy="true" />;
     }
-    return <DataContext.Provider value={state}><PersistenceNotice store={state.store} />{children}</DataContext.Provider>;
+    return <DataContext.Provider value={state}><PersistenceNotice store={state.store} /><JoinNotice sync={state.sync} />{children}</DataContext.Provider>;
 }
 
 /**
@@ -95,6 +96,28 @@ function DataOpenError() {
             </button>
         </div>
     );
+}
+
+const NO_JOINS = { pending: [], autoApprove: true, lastJoined: null };
+
+/** Avisa quando um celular entra sozinho na sincronização (ou pede para entrar). */
+function JoinNotice({ sync }) {
+    const joins = useSyncExternalStore(sync.subscribe, sync.getJoinState ?? (() => NO_JOINS));
+    const seen = useRef(null);
+    const asked = useRef(new Set());
+    useEffect(() => {
+        const last = joins.lastJoined;
+        if (last && seen.current !== last.id) {
+            seen.current = last.id;
+            toast.success(`📱 ${last.name} conectado à sincronização`, { duration: 4000 });
+        }
+        for (const request of joins.pending) {
+            if (asked.current.has(request.id)) continue;
+            asked.current.add(request.id);
+            toast(`📱 ${request.deviceName} quer sincronizar. Permita em Configurações › Sincronização.`, { duration: 6000 });
+        }
+    }, [joins]);
+    return null;
 }
 
 function PersistenceNotice({ store }) {

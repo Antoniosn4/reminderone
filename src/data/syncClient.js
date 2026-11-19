@@ -58,5 +58,11 @@ export function createSyncClient({ token, fetchImpl } = {}) {
         pair: (authHash, reset = false) => request("/pair", { fetchImpl, method: "POST", body: { authHash, reset } }),
         unpair: () => request("/unpair", { fetchImpl, method: "POST" }),
         hosts: () => request("/hosts", { fetchImpl }),
+        // Entrada automática (sem QR code): pedir, acompanhar e, pela própria máquina, aprovar.
+        join: (body) => request("/join", { fetchImpl, method: "POST", body }),
+        joinStatus: (requestId) => request(`/join/${requestId}`, { fetchImpl }),
+        joinRequests: () => request("/join-requests", { fetchImpl }),
+        approveJoin: (requestId, body) => request(`/join-requests/${requestId}/approve`, { fetchImpl, method: "POST", body }),
+        denyJoin: (requestId) => request(`/join-requests/${requestId}/deny`, { fetchImpl, method: "POST" }),
     };
 }

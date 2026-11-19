@@ -11,13 +11,13 @@ const AUTH_TOKEN_PREFIX = "reminder-sync-auth|";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-function bytesToBase64(bytes) {
+export function bytesToBase64(bytes) {
     let binary = "";
     for (const byte of bytes) binary += String.fromCharCode(byte);
     return btoa(binary);
 }
 
-function base64ToBytes(value) {
+export function base64ToBytes(value) {
     const binary = atob(value);
     const bytes = new Uint8Array(binary.length);
     for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
@@ -36,7 +36,7 @@ function hexToBytes(hex) {
     return bytes;
 }
 
-async function sha256Hex(text) {
+export async function sha256Hex(text) {
     return bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(text))));
 }
 

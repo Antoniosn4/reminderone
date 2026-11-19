@@ -84,8 +84,48 @@ Todos sob `/api/sync`. "Token" = exige `Authorization: Bearer`. "Local" = só ac
 | `POST /pair` | local | `{authHash, reset?}` → `{storeId}`. 409 se já pareado com outra chave e `reset` não for `true`. `reset` apaga todos os registros. |
 | `POST /unpair` | local | Apaga o pareamento e todos os registros. |
 | `GET /hosts` | local | `{port, addresses: ["192.168.1.5", …]}` para montar o QR. |
+| `POST /join` | aberto (12/min por IP) | `{deviceId, deviceName, publicKey}` (X25519, base64) → `{requestId}`. Até 20 pedidos pendentes (429). |
+| `GET /join/{requestId}` | aberto | `{status: "pending"}`, `{status: "denied"}` ou `{status: "approved", desktopPublicKey, sealed}`; a chave cifrada sai uma vez só. 404 se o pedido expirou (10 min) ou não existe. |
+| `GET /join-requests` | local | `{requests: [{id, deviceId, deviceName, publicKey, createdAt}]}`, os pedidos pendentes. |
+| `POST /join-requests/{id}/approve` | local | `{desktopPublicKey, sealed}`: o app desktop entrega a chave cifrada para o pedido. |
+| `POST /join-requests/{id}/deny` | local | Recusa o pedido. |
 
 Fora de `/api/sync`, toda rota `/api/*` (Gemini, Whisper) e a documentação do FastAPI exigem o token quando a conexão não é local. Só o health check `GET /` fica aberto.
+
+## Pareamento automático (sem QR code)
+
+Abrir os dois apps basta. Ninguém digita código nem lê QR.
+
+**Desktop, ao destravar o cofre:**
+
+- Sem chave guardada, gera uma e pareia o servidor local (`POST /pair`).
+- Se o servidor já tem outra chave (409, por exemplo outro app deste PC), pede a chave pela entrada automática (abaixo). Se ninguém aprovar em ~12 s, assume o servidor com `reset` (a chave antiga é de um cofre que não existe mais), e os outros aparelhos pedem a nova sozinhos.
+- Com chave guardada e o servidor sem pareamento (412, `sync.db` novo), pareia de novo com a mesma chave.
+- Com chave guardada e outra chave no servidor (401), pede a chave nova pela entrada automática; sem resposta, assume o servidor.
+- Enquanto a sua chave vale no servidor, atende os pedidos de entrada a cada ciclo (3 s), mesmo com a janela na bandeja. "Aprovar novos aparelhos automaticamente" vem ligado. Desligado, cada pedido aparece em Configurações › Sincronização para permitir ou recusar.
+- "Desativar sincronização" desliga também a conexão automática até ela ser ativada de novo.
+
+**Celular, sem pareamento** (e de tempos em tempos enquanto não achar, com esperas de 2 s, 5 s, 10 s e depois 30 s):
+
+1. Acha o desktop testando, ao mesmo tempo, o último endereço usado, o backend configurado, o PC que serve o app no desenvolvimento (host do Metro, porta 8000), `10.0.2.2:8000` (emulador Android) e `127.0.0.1:8000`. Se nenhum responder, varre a sub-rede /24 do aparelho na porta 8000. Vale o endereço cujo `GET /` responde `service = "Reminder Local Server"`.
+2. Gera um par X25519 descartável e chama `POST /join`.
+3. Consulta `GET /join/{id}` até a aprovação. Abre `sealed` com AES-256-GCM:
+   - chave: `SHA-256(UTF-8("reminder-sync-join|<requestId>|<segredo X25519 em hex>"))`;
+   - AAD: `UTF-8("reminder-join|<requestId>")`;
+   - texto: `{"keyHex": "<chave de sincronização>"}`.
+4. Guarda chave e endereço, marca tudo o que já tem para envio e sincroniza.
+
+**Celular, já pareado:**
+
+- 401 (o desktop trocou a chave): pede a chave de novo no mesmo endereço e reenvia tudo o que tem.
+- Desktop fora de alcance 3 vezes seguidas: procura de novo. Muda de endereço só se o novo aceitar a chave atual (um servidor estranho só veria dados cifrados). Se o desktop achado não reconhecer a chave, pede a chave a ele.
+- "Desparear" desliga a conexão automática até o usuário ligar de novo.
+
+**Segurança:** o servidor continua sem ver a chave, porque ela viaja cifrada para a chave pública do pedido. Mas não há autenticação do outro lado: é confiança na primeira vista, na rede local.
+
+- Com a aprovação automática ligada, qualquer aparelho com o Reminder na mesma rede (ou VPN) que pedir para entrar recebe a chave. Para exigir aprovação manual, desligue "Aprovar novos aparelhos automaticamente" no desktop.
+- O celular aceita a chave de qualquer servidor que responda como o Reminder: na primeira entrada, depois de um 401 no endereço salvo e quando o desktop some e outro servidor recusa a chave atual. Um impostor na mesma rede, com o PC desligado, poderia receber os dados de um celular já pareado.
+- Fechar isso exige fixar a identidade do desktop no primeiro pareamento (par de chaves de longa duração no cofre e assinatura nas respostas). Até lá, o QR code ("Parear manualmente") é o caminho para redes que não são de confiança.
 
 ## Ciclo do app
 

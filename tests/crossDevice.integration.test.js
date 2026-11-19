@@ -1,19 +1,15 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { build } from 'esbuild';
-import { createRequire } from 'node:module';
 import { createDataStore } from '../src/data/dataStore';
 import { createMemoryPersistence } from '../src/data/persistence';
 import { createSyncEngine } from '../src/data/syncEngine';
+import { loadMobileKit, mobilePath } from './support/mobileKit';
 import { plainVaultCipher } from './support/syncKit';
 
-const mobilePath = process.env.REMINDER_MOBILE_PATH?.replaceAll('\\', '/');
+// O mobile vem de REMINDER_MOBILE_PATH ou da pasta irmã ../reminderMobile.
 describe.runIf(Boolean(mobilePath))('desktop and native mobile engines interoperate', () => {
   it('round-trips full CRUD, restart, offline changes, tombstones and unknown fields', async () => {
-    const bundled = await build({entryPoints:[`${mobilePath}/src/services/__tests__/support/syncTestKit.ts`], bundle:true, platform:'node', format:'cjs', write:false});
-    const loaded = {exports:{}};
-    new Function('require', 'module', 'exports', bundled.outputFiles[0].text)(createRequire(import.meta.url), loaded, loaded.exports);
-    const kit = loaded.exports;
+    const kit = await loadMobileKit();
     const server = kit.createFakeSyncServer();
     const phone = await kit.openDevice('android', server, {start:'2026-10-22T15:00:00.000Z'});
     const disk = createMemoryPersistence();

@@ -14,10 +14,12 @@ import ipaddress
 import socket
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
 
 from app_paths import app_data_file
+from join_requests import JoinRequests, TooManyRequestsError
+from middleware.rate_limit import SlidingWindowRateLimiter
 from security import is_loopback, token_matches
 from sync_store import ENTITIES, AlreadyPairedError, Envelope, SyncStore
 
@@ -33,6 +35,10 @@ ISO_UTC_MS = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$"
 EntityName = Literal[tuple(sorted(ENTITIES))]  # type: ignore[valid-type]
 
 _store: SyncStore | None = None
+_join_requests = JoinRequests()
+# Entrada automática é aberta à rede: limita quantos pedidos um IP faz por minuto.
+_join_limiter = SlidingWindowRateLimiter(limit=12, window_sec=60)
+BASE64_32_BYTES = r"^[A-Za-z0-9+/]{43}=$"
 
 
 def get_store() -> SyncStore:
@@ -79,6 +85,17 @@ class EnvelopeIn(BaseModel):
 class PushBody(BaseModel):
     deviceId: str = Field(default="", max_length=100)
     changes: list[EnvelopeIn] = Field(max_length=MAX_BATCH)
+
+
+class JoinBody(BaseModel):
+    deviceId: str = Field(min_length=1, max_length=100)
+    deviceName: str = Field(default="", max_length=100)
+    publicKey: str = Field(pattern=BASE64_32_BYTES)
+
+
+class ApproveBody(BaseModel):
+    desktopPublicKey: str = Field(pattern=BASE64_32_BYTES)
+    sealed: str = Field(min_length=1, max_length=2_000)
 
 
 class PairBody(BaseModel):
@@ -131,7 +148,49 @@ def pair(body: PairBody, store: SyncStore = Depends(get_store)):
 @router.post("/unpair", dependencies=[Depends(require_local)])
 def unpair(store: SyncStore = Depends(get_store)):
     store.unpair()
+    _join_requests.clear()
     return {"paired": False}
+
+
+# ── Entrada automática (sem QR code) ────────────────────────
+# O celular pede para entrar; o app desktop, pela própria máquina, entrega a
+# chave cifrada para a chave pública do pedido. O servidor não abre nada.
+
+@router.post("/join")
+def join(body: JoinBody, request: Request):
+    _join_limiter.check(request.client.host if request.client else "unknown")
+    try:
+        item = _join_requests.create(body.deviceId, body.deviceName.strip() or "Aparelho", body.publicKey)
+    except TooManyRequestsError as error:
+        raise HTTPException(status_code=429, detail="too_many_join_requests") from error
+    return {"requestId": item.id}
+
+
+@router.get("/join/{request_id}")
+def join_status(request_id: str = Path(pattern=r"^[0-9a-f]{32}$")):
+    state = _join_requests.poll(request_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="unknown_join_request")
+    return state
+
+
+@router.get("/join-requests", dependencies=[Depends(require_local)])
+def join_requests():
+    return {"requests": _join_requests.pending()}
+
+
+@router.post("/join-requests/{request_id}/approve", dependencies=[Depends(require_local)])
+def approve_join(body: ApproveBody, request_id: str = Path(pattern=r"^[0-9a-f]{32}$")):
+    if not _join_requests.approve(request_id, body.desktopPublicKey, body.sealed):
+        raise HTTPException(status_code=404, detail="unknown_join_request")
+    return {"approved": True}
+
+
+@router.post("/join-requests/{request_id}/deny", dependencies=[Depends(require_local)])
+def deny_join(request_id: str = Path(pattern=r"^[0-9a-f]{32}$")):
+    if not _join_requests.deny(request_id):
+        raise HTTPException(status_code=404, detail="unknown_join_request")
+    return {"denied": True}
 
 
 @router.get("/hosts", dependencies=[Depends(require_local)])

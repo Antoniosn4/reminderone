@@ -133,6 +133,8 @@ async def root():
         "status": "ok",
         "service": "Reminder Local Server",
         "api_key_loaded": bool(GEMINI_API_KEY),
+        # Versão do protocolo de sincronização (o celular usa para achar o desktop na rede).
+        "syncProtocol": 1,
     }
 
 
