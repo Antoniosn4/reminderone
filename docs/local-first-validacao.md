@@ -13,7 +13,7 @@ Agora o mobile confirma a operação somente depois de persistir o snapshot cifr
 - **Desktop:** registros completos cifrados com a chave do cofre; registros, outbox e cursor confirmados em uma única transação IndexedDB com durabilidade estrita. Leitura inicial também em uma única transação. Revisão de disco impede uma segunda aba de sobrescrever silenciosamente um snapshot mais recente. Use uma aba por cofre; perfis/dispositivos diferentes sincronizam pelo servidor.
 - **Transporte:** envelopes AES-256-GCM autenticam também entidade, ID, data e exclusão via AAD. Envelope inválido invalida a página inteira; cursor não avança. O servidor precisa confirmar cada item antes de remover sua pendência.
 - **Conflitos:** última versão por registro; timestamps locais de todas as entidades (tarefas, projetos, Kanban, notas, rotinas e perfil) são monotônicos por registro, inclusive se o relógio do aparelho estiver atrasado ou retroceder: uma edição feita depois de receber a versão do outro aparelho sempre vence. Empates convergem para a versão aceita pelo servidor. Campos exclusivos do desktop, como tags, são preservados. Não há fusão colaborativa de texto/CRDT.
-- **Tempo real:** consulta HTTP longa autenticada (`GET /api/sync/changes`) notifica mudança de cursor; clientes fazem pull imediatamente. Servidor verifica alterações a cada 250 ms; envio local tem debounce de 600 ms no desktop e 800 ms no mobile. Polling de 3/5 segundos recupera falhas. Mobile suspende a espera em segundo plano.
+- **Tempo real:** consulta HTTP longa autenticada (`GET /api/sync/changes`) notifica mudança de cursor; clientes fazem pull imediatamente. O servidor responde na hora às pushes que ele mesmo recebe e verifica alterações de outro processo no mesmo `sync.db` a cada 250 ms; envio local tem debounce de 600 ms no desktop e 800 ms no mobile. Polling de 3/5 segundos recupera falhas. Mobile suspende a espera em segundo plano.
 - **Pareamento mobile:** chave e endereço juntos em um item seguro, com migração de credenciais anteriores. Falha ao substituir mantém o pareamento anterior.
 
 ## Executar localmente
@@ -26,7 +26,9 @@ Desktop, PowerShell, um terminal para cada processo:
 npm install
 python -m venv server/.venv
 server/.venv/Scripts/python -m pip install -r server/requirements.txt
-server/.venv/Scripts/python -m uvicorn main:app --app-dir server --host 0.0.0.0 --port 8010
+cargo run --release --manifest-path native/reminder-server/Cargo.toml -- --host 0.0.0.0 --port 8010
+# ou o servidor Python de referência:
+# server/.venv/Scripts/python -m uvicorn main:app --app-dir server --host 0.0.0.0 --port 8010
 ```
 
 ```powershell

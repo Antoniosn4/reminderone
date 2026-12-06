@@ -1,7 +1,7 @@
 # Protocolo de sincronização (v1)
 
 Sincronia entre o Reminder desktop e o Reminder mobile **sem nuvem**. O backend
-local do desktop (FastAPI) guarda um banco SQLite com os registros **cifrados**;
+local do desktop (servidor nativo em Rust, antes FastAPI) guarda um banco SQLite com os registros **cifrados**;
 os apps cifram e decifram. O servidor nunca vê o conteúdo: ele só ordena e
 entrega os envelopes.
 
@@ -14,7 +14,7 @@ O mesmo texto está em `reminderMobile/docs/sincronizacao.md`. Mudou aqui, mude 
 | Chave de sincronização | 32 bytes aleatórios (AES-256), em hex (64 caracteres). Gerada pelo desktop ao ativar a sincronia. Fica no cofre do desktop (cifrada pelo PIN) e no Keychain/Keystore do celular. |
 | Token de acesso | `hex(SHA-256(UTF-8("reminder-sync-auth|" + chaveHex)))`. Vai no header `Authorization: Bearer <token>`. O servidor guarda só `hex(SHA-256(token))`. |
 | Código de pareamento | `reminder-sync:v1:<chaveHex>:<url>`, por exemplo `reminder-sync:v1:9f…e1:http://192.168.1.5:8000`. É o conteúdo do QR code. A URL vai por último porque contém `:`. |
-| Servidor | `server/routers/sync.py`. Banco em `%LOCALAPPDATA%\Reminder1\sync.db` (ou `REMINDER_DATA_DIR`). |
+| Servidor | `native/reminder-server` (Rust); `server/routers/sync.py` continua como referência do contrato. Banco em `%LOCALAPPDATA%\Reminder1\sync.db` (ou `REMINDER_DATA_DIR`). |
 
 ## Envelope (o que trafega e o que o servidor guarda)
 
@@ -90,7 +90,7 @@ Todos sob `/api/sync`. "Token" = exige `Authorization: Bearer`. "Local" = só ac
 | `POST /join-requests/{id}/approve` | local | `{desktopPublicKey, sealed}`: o app desktop entrega a chave cifrada para o pedido. |
 | `POST /join-requests/{id}/deny` | local | Recusa o pedido. |
 
-Fora de `/api/sync`, toda rota `/api/*` (Gemini, Whisper) e a documentação do FastAPI exigem o token quando a conexão não é local. Só o health check `GET /` fica aberto.
+Fora de `/api/sync`, toda rota `/api/*` (Gemini, Whisper) e a documentação da API (`/docs`, `/openapi.json`) exigem o token quando a conexão não é local. Só o health check `GET /` fica aberto.
 
 ## Pareamento automático (sem QR code)
 

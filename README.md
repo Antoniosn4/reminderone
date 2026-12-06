@@ -1,6 +1,7 @@
 # ReminderONE
 
 Persistência durável, sincronização com Android, execução e prints: [validação local-first](docs/local-first-validacao.md).
+Servidor local nativo em Rust, mapa de paridade e medições: [migração nativa](docs/MIGRACAO_NATIVA.md).
 
 > Assistente de produtividade pessoal com IA — NLP via Gemini, transcrição de voz local (Whisper) e calendário próprio de tarefas.
 
@@ -11,10 +12,10 @@ Persistência durável, sincronização com Android, execução e prints: [valid
 | Camada | Tecnologia |
 |---|---|
 | **Frontend** | React 18 + Vite + TailwindCSS |
-| **Backend (Sidecar)** | Python FastAPI + Uvicorn |
+| **Backend (Sidecar)** | Rust (axum + SQLite) em `native/reminder-server` — o FastAPI de `server/` fica como referência do contrato |
 | **Desktop** | Tauri v2 (Rust) |
 | **IA — NLP** | Gemini 2.5 Flash (proxy local) |
-| **IA — Voz** | Faster-Whisper (CUDA / CPU) |
+| **IA — Voz** | Faster-Whisper (CUDA / CPU), num ajudante Python que o servidor Rust sobe na 1ª transcrição |
 | **Criptografia** | Web Crypto API (AES-GCM + PBKDF2) |
 | **Persistência** | IndexedDB (cifrada) + localStorage |
 | **Calendário** | Agenda mensal e diária com as tarefas locais do app |
@@ -24,7 +25,8 @@ Persistência durável, sincronização com Android, execução e prints: [valid
 ## 📋 Pré-requisitos
 
 - **Node.js** 18+ ([download](https://nodejs.org/))
-- **Python** 3.11+ ([download](https://www.python.org/downloads/))
+- **Python** 3.11+ ([download](https://www.python.org/downloads/)) — voz (faster-whisper) e servidor de referência
+- **Rust** estável ([rustup](https://rustup.rs/)) — servidor local e app Tauri
 - **Git** ([download](https://git-scm.com/))
 - (Opcional) **GPU NVIDIA** com CUDA para transcrição via Whisper acelerada
 
@@ -85,7 +87,15 @@ O calendário usa as tarefas salvas no dispositivo e funciona sem conta externa 
 
 Abra **dois terminais**:
 
-**Terminal 1 — Backend:**
+**Terminal 1 — Backend (servidor nativo em Rust):**
+```bash
+cargo run --manifest-path native/reminder-server/Cargo.toml -- --port 8000
+```
+Ele lê o `server/.env` e, na primeira transcrição de voz, sobe sozinho o ajudante
+`server/whisper_entrypoint.py` com o Python de `server/.venv` (passo 3).
+
+O servidor Python continua funcionando e é a referência do contrato HTTP
+(`tests/serverContract.e2e.test.js`):
 ```bash
 cd server
 .venv\Scripts\activate        # Windows
@@ -111,9 +121,11 @@ reminderone/
 │   ├── hooks/              # Custom hooks (useTasks, useProjects, etc.)
 │   ├── services/           # Persistência cifrada e APIs (Gemini, Whisper)
 │   └── utils/              # Utilitários (id, logger)
-├── server/                 # Backend Python (FastAPI)
-│   ├── main.py             # Entry point — proxy Gemini
-│   ├── routers/            # Transcrição Whisper
+├── native/reminder-server/ # Servidor local nativo (Rust): sync, Gemini, ponte da voz
+├── server/                 # Python: referência do contrato + ajudante de voz
+│   ├── main.py             # Servidor FastAPI de referência
+│   ├── whisper_app.py      # Ajudante de transcrição (sobe sob demanda)
+│   ├── routers/            # Sync e transcrição Whisper
 │   ├── middleware/          # Rate limiting
 │   └── .env.example        # Template de variáveis de ambiente
 ├── src-tauri/              # App desktop Tauri (Rust)
