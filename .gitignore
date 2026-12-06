@@ -106,3 +106,6 @@ src-tauri/target/
 
 # ── Tauri — chave privada de assinatura de updates (nunca commitar) ──
 src-tauri/.signing/
+
+# ── Servidor nativo (Rust) ─────────────────────────────────
+native/*/target/

@@ -1,0 +1,53 @@
+[package]
+name = "reminder-server"
+version = "3.0.0"
+description = "Servidor local do Reminder1 (sincronização, proxy do Gemini e ponte do Whisper), substituto do sidecar FastAPI"
+edition = "2021"
+rust-version = "1.80"
+publish = false
+
+[lib]
+name = "reminder_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "reminder-server"
+path = "src/main.rs"
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "process", "sync"] }
+http-body-util = "0.1"
+bytes = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+sha2 = "0.10"
+hex = "0.4"
+uuid = { version = "1", features = ["v4"] }
+rand = "0.8"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+gethostname = "0.5"
+percent-encoding = "2"
+form_urlencoded = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_JobObjects",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true
+# panic continua "unwind": um pânico numa rota vira 500 (como o FastAPI faz
+# com uma exceção), em vez de derrubar o servidor inteiro.

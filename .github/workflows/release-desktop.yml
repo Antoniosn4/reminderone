@@ -1,5 +1,5 @@
 # =============================================================
-#  Release Desktop — Windows (Tauri + sidecar FastAPI)
+#  Release Desktop — Windows (Tauri + servidor nativo Rust + ajudante de voz)
 #
 #  Dispara ao publicar uma tag semver v* (ex: v0.1.1) ou manualmente.
 #
@@ -58,7 +58,7 @@ jobs:
       - name: Test frontend
         run: npm test
 
-      - name: Test backend
+      - name: Test backend (Python: referência e ajudante de voz)
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
@@ -66,6 +66,10 @@ jobs:
           Push-Location server
           python -m pytest
           Pop-Location
+
+      - name: Test servidor nativo (Rust)
+        shell: pwsh
+        run: cargo test --manifest-path native/reminder-server/Cargo.toml
 
       - name: Patch updater endpoint
         shell: pwsh
@@ -77,7 +81,7 @@ jobs:
           )
           $config | ConvertTo-Json -Depth 20 | Set-Content -Path $path -NoNewline
 
-      - name: Build sidecar (PyInstaller)
+      - name: Build sidecars (servidor Rust + ajudante de voz PyInstaller)
         shell: pwsh
         run: ./scripts/build-sidecar.ps1
 

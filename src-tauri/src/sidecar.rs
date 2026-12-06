@@ -1,13 +1,15 @@
 // =============================================================
 //  sidecar.rs
-//  Inicia o servidor FastAPI (empacotado pelo PyInstaller) como
-//  sub-processo do app, e o encerra quando o app fecha.
+//  Inicia o servidor local (nativo em Rust, native/reminder-server)
+//  como sub-processo do app, e o encerra quando o app fecha. O
+//  ajudante de voz (`reminder-whisper`) é iniciado pelo próprio
+//  servidor na primeira transcrição e morre junto com ele.
 //
 //  - O binário é resolvido pela API do Tauri (`shell.sidecar`),
 //    que aplica o sufixo de plataforma (-x86_64-pc-windows-msvc.exe).
 //  - Bind em 0.0.0.0: o celular sincroniza pela rede local. Fora
 //    desta máquina, o servidor só atende quem tem o token de
-//    sincronização (server/main.py, middleware `lan_guard`).
+//    sincronização (guarda `lan_guard`, native/reminder-server/src/router.rs).
 //  - Logs do sidecar são silenciados em release.
 // =============================================================
 

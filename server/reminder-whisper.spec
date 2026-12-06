@@ -1,10 +1,12 @@
 # =============================================================
-#  reminder-server.spec
-#  Spec PyInstaller para empacotar o backend FastAPI como um
-#  binário único (`reminder-server`).
+#  reminder-whisper.spec
+#  Spec PyInstaller do ajudante de transcrição (`reminder-whisper`):
+#  só o faster-whisper (server/whisper_app.py). O servidor do app é
+#  o nativo em Rust (native/reminder-server), que sobe este ajudante
+#  na primeira transcrição.
 #
 #  Por que `--onefile`?
-#    - O sidecar do Tauri suporta um único executável.
+#    - O Tauri empacota cada sidecar como um único executável.
 #    - Reduz a complexidade de assinatura/code-signing.
 #  Por que hidden imports?
 #    - uvicorn/fastapi carregam módulos dinamicamente; o PyInstaller
@@ -36,7 +38,7 @@ hidden_imports = [
 ]
 
 a = Analysis(
-    ["entrypoint.py"],
+    ["whisper_entrypoint.py"],
     pathex=["."],
     binaries=[],
     # O faster-whisper carrega o detector de voz (VAD) de um arquivo do
@@ -70,7 +72,7 @@ exe = EXE(
     a.zipfiles,
     a.datas,
     [],
-    name="reminder-server",
+    name="reminder-whisper",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

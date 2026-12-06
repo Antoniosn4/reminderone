@@ -54,7 +54,7 @@
             "icons/icon.ico"
         ],
         "resources": [],
-        "externalBin": ["binaries/reminder-server"],
+        "externalBin": ["binaries/reminder-server", "binaries/reminder-whisper"],
         "windows": {
             "wix": {
                 "language": "pt-BR"
