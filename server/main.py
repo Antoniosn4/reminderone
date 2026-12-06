@@ -47,10 +47,12 @@ from routers import sync as sync_router  # noqa: E402
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GEMINI_MODEL = "gemini-2.5-flash"
-GEMINI_URL = (
+GEMINI_URL = os.getenv("REMINDER_GEMINI_URL") or (
     f"https://generativelanguage.googleapis.com/v1beta/models/"
     f"{GEMINI_MODEL}:generateContent"
 )
+# REMINDER_GEMINI_URL só existe para os testes de contrato apontarem os dois
+# servidores (este e o nativo) para um Gemini falso.
 
 DEFAULT_ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,tauri://localhost,http://tauri.localhost,https://tauri.localhost"
 ALLOWED_ORIGINS = [

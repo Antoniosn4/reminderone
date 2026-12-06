@@ -5,7 +5,7 @@
 // =============================================================
 
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,19 +46,43 @@ ${output.join("")}`);
 ${output.join("")}`);
 }
 
-/** Um processo uvicorn com o backend deste repositório. */
-export async function startServer(dataDir, port) {
+/** O servidor nativo (Rust) já compilado: o mais recente entre release e debug. */
+export const nativeServerBin = ["release", "debug"]
+    .flatMap((profile) => ["reminder-server.exe", "reminder-server"].map((name) => join(repoRoot, "native", "reminder-server", "target", profile, name)))
+    .filter(existsSync)
+    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+
+/** O ajudante de transcrição rodando do código-fonte (o servidor nativo o sobe sob demanda). */
+export const whisperHelperCmd = python ? JSON.stringify([python, join(repoRoot, "server", "whisper_entrypoint.py")]) : undefined;
+
+/**
+ * Sobe um servidor com o backend deste repositório.
+ * - `kind: "python"` (padrão): uvicorn com `server/main.py`, a referência.
+ * - `kind: "native"`: o binário Rust (`REMINDER_SERVER_BIN` ou o compilado em `native/`).
+ * `REMINDER_SERVER_BIN` no ambiente troca o padrão pelo binário: assim os
+ * testes de ponta a ponta já existentes rodam contra o servidor nativo.
+ */
+export async function startServer(dataDir, port, { kind, env = {} } = {}) {
+    const bin = kind === "python" ? undefined : process.env.REMINDER_SERVER_BIN || (kind === "native" ? nativeServerBin : undefined);
     const output = [];
-    const child = spawn(
-        python,
-        ["-m", "uvicorn", "main:app", "--app-dir", "server", "--host", "127.0.0.1", "--port", String(port), "--log-level", "warning"],
-        {
-            cwd: repoRoot,
-            env: { ...process.env, REMINDER_DATA_DIR: dataDir, PYTHONUTF8: "1" },
-            stdio: ["ignore", "pipe", "pipe"],
-            windowsHide: true,
-        },
-    );
+    const command = bin
+        ? [bin, ["--host", "127.0.0.1", "--port", String(port)]]
+        : [python, ["-m", "uvicorn", "main:app", "--app-dir", "server", "--host", "127.0.0.1", "--port", String(port), "--log-level", "warning"]];
+    const childEnv = {
+        ...process.env,
+        REMINDER_DATA_DIR: dataDir,
+        PYTHONUTF8: "1",
+        ...(bin && whisperHelperCmd ? { REMINDER_WHISPER_CMD: whisperHelperCmd } : {}),
+        ...env,
+    };
+    // `env: { NOME: null }` tira a variável herdada (ex.: testar a leitura do .env).
+    for (const [name, value] of Object.entries(childEnv)) if (value === null || value === undefined) delete childEnv[name];
+    const child = spawn(command[0], command[1], {
+        cwd: repoRoot,
+        env: childEnv,
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+    });
     child.stdout.on("data", (chunk) => output.push(String(chunk)));
     child.stderr.on("data", (chunk) => output.push(String(chunk)));
     const base = `http://127.0.0.1:${port}`;
